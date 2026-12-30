@@ -1,0 +1,198 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>AI Sign Language Recognition</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+
+<body class="min-h-screen bg-slate-950 text-white">
+
+    <header class="bg-slate-900 p-5 text-center">
+        <h1 class="text-3xl font-bold text-blue-400">
+            AI Sign Language Recognition
+        </h1>
+
+        <p class="text-gray-400 mt-2">
+            Convert hand signs into alphabet predictions
+        </p>
+    </header>
+
+    <main class="max-w-4xl mx-auto p-6">
+
+        <div class="grid md:grid-cols-2 gap-6">
+
+            <!-- Camera Section -->
+            <div class="bg-slate-900 rounded-xl p-5">
+
+                <h2 class="text-xl font-semibold mb-4">
+                    Webcam
+                </h2>
+
+                <video id="video"
+                    autoplay
+                    playsinline
+                    class="w-full rounded-lg bg-black">
+                </video>
+
+                <div class="flex gap-3 mt-4">
+
+                    <button id="startBtn"
+                        class="bg-blue-600 hover:bg-blue-700 p-3 rounded-lg flex-1">
+                        Start Camera
+                    </button>
+
+                    <button id="stopBtn"
+                        class="bg-red-600 hover:bg-red-700 p-3 rounded-lg flex-1">
+                        Stop Camera
+                    </button>
+
+                </div>
+
+                <p id="status" class="text-gray-400 mt-3">
+                    Camera stopped
+                </p>
+
+            </div>
+
+            <!-- Prediction Section -->
+            <div class="bg-slate-900 rounded-xl p-5">
+
+                <h2 class="text-xl font-semibold mb-4">
+                    AI Prediction
+                </h2>
+
+                <div class="bg-slate-800 rounded-xl p-8 text-center">
+
+                    <p class="text-gray-400">
+                        Detected Sign
+                    </p>
+
+                    <h1 id="prediction"
+                        class="text-7xl font-bold text-green-400 mt-4">
+                        ?
+                    </h1>
+
+                </div>
+
+                <p id="message"
+                    class="text-center text-gray-400 mt-4">
+                    Show your hand to the camera
+                </p>
+
+            </div>
+
+        </div>
+
+    </main>
+
+    <script>
+
+        const video = document.getElementById("video");
+        const startBtn = document.getElementById("startBtn");
+        const stopBtn = document.getElementById("stopBtn");
+        const statusText = document.getElementById("status");
+        const prediction = document.getElementById("prediction");
+        const message = document.getElementById("message");
+
+        let stream = null;
+        let timer = null;
+        let busy = false;
+
+        async function startCamera() {
+
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({
+                    video: true
+                });
+
+                video.srcObject = stream;
+
+                statusText.innerText = "Camera running";
+                message.innerText = "AI is detecting signs";
+
+                timer = setInterval(sendFrame, 1200);
+
+            } catch (error) {
+                statusText.innerText = "Camera permission denied";
+                message.innerText = error.message;
+            }
+        }
+
+        async function sendFrame() {
+
+            if (busy || video.videoWidth === 0) return;
+
+            busy = true;
+
+            try {
+
+                const canvas = document.createElement("canvas");
+
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+
+                const ctx = canvas.getContext("2d");
+
+                ctx.drawImage(video, 0, 0);
+
+                const blob = await new Promise(resolve => {
+                    canvas.toBlob(resolve, "image/jpeg");
+                });
+
+                const formData = new FormData();
+
+                formData.append("image", blob, "frame.jpg");
+
+                const response = await fetch("/predict", {
+                    method: "POST",
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                prediction.innerText = data.prediction || "?";
+
+                message.innerText = data.error || "Prediction updated";
+
+            } catch (error) {
+
+                message.innerText = "Backend connection error";
+
+            } finally {
+
+                busy = false;
+
+            }
+        }
+
+        function stopCamera() {
+
+            if (timer) {
+                clearInterval(timer);
+                timer = null;
+            }
+
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                stream = null;
+            }
+
+            video.srcObject = null;
+
+            statusText.innerText = "Camera stopped";
+            prediction.innerText = "?";
+            message.innerText = "Camera stopped";
+        }
+
+        startBtn.addEventListener("click", startCamera);
+        stopBtn.addEventListener("click", stopCamera);
+
+    </script>
+
+</body>
+</html>
